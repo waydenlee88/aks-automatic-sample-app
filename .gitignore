@@ -1,0 +1,4 @@
+# Local state created by the scripts. Never commit these.
+.state/
+*.kubeconfig
+kubeconfig
