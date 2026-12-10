@@ -1,0 +1,262 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aks-sample-notes
+  labels:
+    app.kubernetes.io/part-of: aks-lab-notes
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: notes
+  namespace: aks-sample-notes
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-data
+  namespace: aks-sample-notes
+  labels:
+    app.kubernetes.io/part-of: aks-lab-notes
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: managed-csi
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-api
+  namespace: aks-sample-notes
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: lab-notes
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: notes-api
+  namespace: aks-sample-notes
+spec:
+  serviceName: notes-api
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lab-notes
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lab-notes
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: aks-lab-notes
+    spec:
+      serviceAccountName: notes
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: lab-notes
+                  app.kubernetes.io/component: api
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: api
+          image: mcr.microsoft.com/azure-cli:2.92.0-azurelinux3.0
+          command: ["python3", "-u", "/app/app.py"]
+          env:
+            - {name: APP_MODE, value: api}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+          ports:
+            - {name: http, containerPort: 8080}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: app
+          configMap: {name: notes-code}
+        - name: data
+          persistentVolumeClaim: {claimName: notes-data}
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes-web
+  namespace: aks-sample-notes
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lab-notes
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lab-notes
+        app.kubernetes.io/component: web
+        app.kubernetes.io/part-of: aks-lab-notes
+    spec:
+      serviceAccountName: notes
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: lab-notes
+                  app.kubernetes.io/component: web
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: web
+          image: mcr.microsoft.com/azure-cli:2.92.0-azurelinux3.0
+          command: ["python3", "-u", "/app/app.py"]
+          env:
+            - {name: APP_MODE, value: web}
+            - {name: BACKEND_URL, value: "http://notes-api:8080"}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+          ports:
+            - {name: http, containerPort: 8080}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: app
+          configMap: {name: notes-code}
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-web
+  namespace: aks-sample-notes
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: lab-notes
+    app.kubernetes.io/component: web
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: notes-web
+  namespace: aks-sample-notes
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lab-notes
+      app.kubernetes.io/component: web
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: aks-sample-notes
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-to-api
+  namespace: aks-sample-notes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: lab-notes
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: lab-notes
+              app.kubernetes.io/component: web
+      ports:
+        - {protocol: TCP, port: 8080}
