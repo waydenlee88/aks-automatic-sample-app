@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AKS Lab Notes</title>
+<script>
+(() => {
+  const param = new URLSearchParams(window.location.search).get("theme");
+  const theme = param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", theme);
+})();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.8);
+  --cp-panel: rgba(41, 41, 41, 0.86);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+*{box-sizing:border-box}body{margin:0;background:var(--cp-bg);color:var(--cp-text);font:16px/1.6 "Segoe UI",Aptos,Calibri,sans-serif}
+main{max-width:960px;margin:40px auto;padding:0 24px}header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+h1{margin:0;font-size:36px}h2{margin-top:0;font-size:20px}.muted{color:var(--cp-text-muted)}
+.badge{display:inline-block;padding:4px 12px;background:var(--cp-accent-soft);color:var(--cp-accent);border-radius:10px;font-weight:600}
+section{background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:16px;padding:24px;margin:24px 0}
+button,textarea{font:inherit;border:1px solid var(--cp-border);border-radius:10px;padding:10px 14px;color:var(--cp-text);background:var(--cp-bg-elevated)}
+button{cursor:pointer}button:disabled{opacity:.6;cursor:wait}.primary{background:var(--cp-accent);color:var(--cp-accent-fg);border-color:var(--cp-accent)}
+textarea{width:100%;min-height:90px;resize:vertical}label{display:block;margin-bottom:8px}a{color:var(--cp-link)}
+.note{padding:16px 0;border-top:1px solid var(--cp-border)}.note p{white-space:pre-wrap;margin:0 0 8px}.note small{color:var(--cp-text-muted)}
+code,pre{font:13px/1.6 Consolas,"Courier New",monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--cp-surface-soft);padding:16px;border-radius:10px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#status{color:var(--cp-text-muted)}#error{color:var(--cp-danger)}
+@media(max-width:600px){main{margin:20px auto}h1{font-size:28px}header{align-items:flex-start}}
+</style>
+</head>
+<body>
+<main>
+<header><div><span class="badge">AKS Automatic sample</span><h1>Lab Notes</h1></div><button id="theme">Switch theme</button></header>
+<p class="muted">A small application for testing deployment, storage persistence, logs and health checks. Private lab only; do not enter customer data or secrets.</p>
+<section><h2>Add a persistent note</h2><form id="form"><label for="text">Note (up to 500 characters)</label><textarea id="text" maxlength="500" required placeholder="Create a note, restart notes-api-0, then confirm it survives."></textarea><div class="row"><button class="primary" id="save" type="submit">Save note</button><button id="refresh" type="button">Refresh</button><span id="status" role="status"></span></div></form><p id="error" role="alert"></p><div id="notes"></div></section>
+<section><h2>Application identity</h2><pre id="info">Loading...</pre><p class="muted">Two stateless web replicas talk to one SQLite API. Notes are stored on an Azure Disk PVC. The single-writer backend is not a production high-availability design.</p></section>
+<section><h2>Test endpoints</h2><div class="row"><a href="/healthz">Liveness</a><a href="/readyz">Readiness</a><a href="/metrics">Prometheus text metrics</a><a href="/api/notes">JSON notes API</a></div><p class="muted">Metrics are exposed, but custom scraping and alert notifications are not configured by this deployment.</p><pre>kubectl -n aks-sample-notes get pods,pvc,svc
+kubectl -n aks-sample-notes logs deployment/notes-web --tail=30
+kubectl -n aks-sample-notes logs notes-api-0 --tail=30
+# Persistence test: gracefully recreate only the API Pod, never the PVC.
+kubectl -n aks-sample-notes delete pod notes-api-0
+kubectl -n aks-sample-notes rollout status statefulset/notes-api</pre></section>
+</main>
+<script>
+const error = document.getElementById('error');
+const status = document.getElementById('status');
+async function request(url, options) {
+  const response = await fetch(url, options);
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || 'HTTP ' + response.status);
+  return value;
+}
+async function refresh() {
+  error.textContent = '';
+  try {
+    const [notes, info] = await Promise.all([request('/api/notes'), request('/api/info')]);
+    document.getElementById('info').textContent = JSON.stringify(info, null, 2);
+    const list = document.getElementById('notes');
+    list.replaceChildren();
+    for (const note of notes) {
+      const item = document.createElement('article'); item.className = 'note';
+      const text = document.createElement('p'); text.textContent = note.text;
+      const when = document.createElement('small'); when.textContent = note.created + ' - #' + note.id;
+      item.append(text, when); list.append(item);
+    }
+    status.textContent = notes.length ? notes.length + ' stored notes' : 'No notes yet. Create one to test storage.';
+  } catch (failure) { error.textContent = failure.message; status.textContent = 'Request failed'; }
+}
+document.getElementById('form').addEventListener('submit', async event => {
+  event.preventDefault(); error.textContent = '';
+  const save = document.getElementById('save'); save.disabled = true;
+  try {
+    await request('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:document.getElementById('text').value})});
+    document.getElementById('text').value = ''; await refresh();
+  } catch (failure) { error.textContent = failure.message; }
+  finally { save.disabled = false; }
+});
+document.getElementById('refresh').addEventListener('click', refresh);
+document.getElementById('theme').addEventListener('click', () => {
+  document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+});
+refresh();
+</script>
+</body>
+</html>
