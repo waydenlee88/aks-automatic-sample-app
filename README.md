@@ -1,0 +1,1 @@
+# aks-automatic-sample-app
